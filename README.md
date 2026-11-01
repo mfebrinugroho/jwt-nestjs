@@ -1,0 +1,5 @@
+- npm install prisma@7 dotenv --save-dev
+- npm install @prisma/client@7 @prisma/adapter-pg pg
+- npm install -D @types/pg
+- npx prisma init --datasource-provider postgresql --output ../src/generated/prisma
+- generate dan migrate prisma
