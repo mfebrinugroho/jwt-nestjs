@@ -1,4 +1,9 @@
-import { Module } from '@nestjs/common';
+import {
+  MiddlewareConsumer,
+  Module,
+  NestModule,
+  RequestMethod,
+} from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
@@ -8,6 +13,9 @@ import { SessionModule } from './session/session.module';
 import { UserModule } from './user/user.module';
 import { CacheConfigModule } from './cache/cache.module';
 import { JwtModule } from './jwt/jwt.module';
+import { PostModule } from './post/post.module';
+import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
+import { APP_GUARD } from '@nestjs/core';
 
 @Module({
   imports: [
@@ -18,8 +26,15 @@ import { JwtModule } from './jwt/jwt.module';
     UserModule,
     CacheConfigModule,
     JwtModule,
+    PostModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
+    },
+  ],
 })
 export class AppModule {}

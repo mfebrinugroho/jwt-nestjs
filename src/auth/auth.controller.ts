@@ -1,4 +1,4 @@
-import { Body, Controller, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, Post, Req, Res } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { loginSchema } from './dto/login.schema';
 import { registerSchema } from './dto/register.schema';
@@ -7,6 +7,8 @@ import type { RegisterDto } from './dto/register.schema';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import type { Response, Request } from 'express';
 import { UserService } from '../user/user.service';
+import { Public } from './decorators/public.decorator';
+import { GuestOnly } from './decorators/guest-only.decorator';
 
 @Controller('auth')
 export class AuthController {
@@ -15,6 +17,7 @@ export class AuthController {
     private readonly userService: UserService,
   ) {}
 
+  @GuestOnly()
   @Post('register')
   async register(
     @Body(new ZodValidationPipe(registerSchema)) body: RegisterDto,
@@ -31,6 +34,7 @@ export class AuthController {
     };
   }
 
+  @GuestOnly()
   @Post('login')
   async login(
     @Body(new ZodValidationPipe(loginSchema)) body: LoginDto,
@@ -63,6 +67,7 @@ export class AuthController {
     };
   }
 
+  @Public()
   @Post('refresh')
   async refresh(
     @Req() req: Request,
@@ -126,6 +131,17 @@ export class AuthController {
     return {
       success: true,
       message: 'Logout berhasil',
+    };
+  }
+
+  @Get('me')
+  async me(@Req() req: Request) {
+    const user = req.user;
+
+    return {
+      success: true,
+      message: 'Data profil berhasil didapatkan',
+      data: user,
     };
   }
 }
