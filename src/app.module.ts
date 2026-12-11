@@ -16,6 +16,7 @@ import { JwtModule } from './jwt/jwt.module';
 import { PostModule } from './post/post.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { APP_GUARD } from '@nestjs/core';
+import { HealthModule } from './health/health.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { APP_GUARD } from '@nestjs/core';
     CacheConfigModule,
     JwtModule,
     PostModule,
+    HealthModule,
   ],
   controllers: [AppController],
   providers: [
