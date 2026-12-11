@@ -1,7 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginDto } from './dto/login.schema';
-import * as bcrypt from 'bcrypt';
+import * as argon2 from 'argon2';
 import { JwtAccessTokenService } from '../common/services/jwt-access-token.service';
 import { JwtRefreshTokenService } from '../common/services/jwt-refresh-token.service';
 import { hashToken } from '../common/utils/hash-token';
@@ -29,7 +29,7 @@ export class AuthService {
       throw new UnauthorizedException('Email atau password salah');
     }
 
-    const isPasswordValid = await bcrypt.compare(data.password, user.password);
+    const isPasswordValid = await argon2.verify(user.password, data.password);
 
     if (!isPasswordValid) {
       throw new UnauthorizedException('Email atau password salah');
