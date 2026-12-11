@@ -6,16 +6,12 @@ import type { LoginDto } from './dto/login.schema';
 import type { RegisterDto } from './dto/register.schema';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import type { Response, Request } from 'express';
-import { UserService } from '../user/user.service';
 import { Public } from './decorators/public.decorator';
 import { GuestOnly } from './decorators/guest-only.decorator';
 
 @Controller('auth')
 export class AuthController {
-  constructor(
-    private readonly authService: AuthService,
-    private readonly userService: UserService,
-  ) {}
+  constructor(private readonly authService: AuthService) {}
 
   @GuestOnly()
   @Post('register')
@@ -23,7 +19,7 @@ export class AuthController {
     @Body(new ZodValidationPipe(registerSchema)) body: RegisterDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const user = await this.userService.registerUser(body);
+    const user = await this.authService.register(body);
 
     return {
       success: true,

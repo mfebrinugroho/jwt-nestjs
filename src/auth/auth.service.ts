@@ -1,4 +1,8 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginDto } from './dto/login.schema';
 import * as argon2 from 'argon2';
@@ -7,6 +11,8 @@ import { JwtRefreshTokenService } from '../common/services/jwt-refresh-token.ser
 import { hashToken } from '../common/utils/hash-token';
 import { SessionService } from '../session/session.service';
 import { TokenBlacklistService } from '../common/services/token-blacklist.service';
+import { RegisterDto } from './dto/register.schema';
+import { UserService } from '../user/user.service';
 
 @Injectable()
 export class AuthService {
@@ -16,7 +22,24 @@ export class AuthService {
     private jwtAccessTokenService: JwtAccessTokenService,
     private jwtRefreshTokenService: JwtRefreshTokenService,
     private tokenBlacklistService: TokenBlacklistService,
+    private userService: UserService,
   ) {}
+
+  async register(data: RegisterDto) {
+    const existingUser = await this.prisma.user.findUnique({
+      where: {
+        email: data.email,
+      },
+    });
+
+    if (existingUser) {
+      throw new ConflictException('Email sudah digunakan');
+    }
+
+    const user = await this.userService.registerUser(data);
+
+    return { user };
+  }
 
   async login(data: LoginDto) {
     const user = await this.prisma.user.findUnique({
@@ -40,8 +63,10 @@ export class AuthService {
 
     await this.sessionService.createSession(user, refreshToken);
 
+    const { password, ...safeUser } = user;
+
     return {
-      user,
+      user: safeUser,
       accessToken,
       refreshToken: refreshToken.token,
     };
