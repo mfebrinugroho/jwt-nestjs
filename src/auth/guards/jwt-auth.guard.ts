@@ -13,7 +13,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { JwtPayload } from '../../common/types/jwt.type';
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
-import { GUEST_ONLY_KEY } from '../decorators/guest-only.decorator';
+import { IS_GUEST_ONLY } from '../decorators/guest-only.decorator';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -31,15 +31,18 @@ export class JwtAuthGuard implements CanActivate {
     ]);
 
     const isGuestOnly = this.reflector.getAllAndOverride<boolean>(
-      GUEST_ONLY_KEY,
+      IS_GUEST_ONLY,
       [context.getHandler(), context.getClass()],
     );
 
     const request = context.switchToHttp().getRequest<Request>();
-
     const authorization = request.headers.authorization;
 
     if (isPublic && !isGuestOnly) {
+      return true;
+    }
+
+    if (isGuestOnly && !authorization) {
       return true;
     }
 
