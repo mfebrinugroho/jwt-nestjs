@@ -38,7 +38,7 @@ export class AuthService {
 
     const user = await this.userService.registerUser(data);
 
-    return { user };
+    return user;
   }
 
   async login(data: LoginDto) {

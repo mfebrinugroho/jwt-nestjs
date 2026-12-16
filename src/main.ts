@@ -7,7 +7,7 @@ async function bootstrap() {
   app.setGlobalPrefix('api');
   app.use(cookieParser());
   app.enableCors({
-    origin: 'http://localhost:5173', // Sesuaikan URL frontend
+    origin: 'http://localhost:3000', // Sesuaikan URL frontend
     credentials: true,
   });
   await app.listen(process.env.PORT ?? 3000);
