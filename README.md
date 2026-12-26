@@ -1,26 +1,26 @@
-# NestJS + JWT Auth Boilerplate
+# NestJS JWT Auth Boilerplate
 
-Boilerplate API berbasis NestJS untuk memulai aplikasi dengan autentikasi JWT, refresh token, session, PostgreSQL, dan Prisma ORM 7. Project ini menyediakan fondasi agar fitur autentikasi dan konfigurasi dasarnya tidak perlu dirangkai ulang dari awal.
+Boilerplate REST API menggunakan NestJS, PostgreSQL, Prisma ORM 7, dan JWT. Repository ini menyediakan autentikasi access dan refresh token, pencatatan session, validasi input dengan Zod, serta contoh resource `posts`.
 
 ## Fitur
 
-- NestJS dengan prefix API `/api`.
-- Registrasi dan login dengan password yang di-hash menggunakan bcrypt.
-- Access token JWT berdurasi 15 menit, dikirim melalui respons login.
-- Refresh token JWT berdurasi 7 hari, disimpan sebagai cookie `httpOnly` dan dicatat sebagai hash di tabel session.
-- Logout yang mencabut session refresh token dan memasukkan access token ke blacklist cache hingga masa berlakunya habis.
-- Guard autentikasi JWT terpasang global. Endpoint harus menyertakan `Authorization: Bearer <accessToken>`, kecuali ditandai `@Public()` atau `@GuestOnly()`.
-- Validasi request menggunakan Zod.
-- PostgreSQL melalui Prisma ORM 7 dan driver adapter `@prisma/adapter-pg`.
-- Contoh modul resource `posts` yang memerlukan autentikasi.
+- Prefix API global `/api`.
+- Registrasi dan login dengan password yang di-hash menggunakan Argon2id.
+- Access token dan refresh token JWT dikelola oleh service terpisah.
+- Refresh token dikirim melalui cookie `httpOnly`; hash token dan metadata session disimpan di PostgreSQL.
+- Guard JWT dipasang secara global. Route dapat dikecualikan dengan decorator `@Public()` atau dibatasi untuk tamu dengan `@GuestOnly()`.
+- Logout mencabut session refresh token dan memasukkan access token ke cache blacklist sampai token kedaluwarsa.
+- Validasi payload menggunakan Zod.
+- Prisma ORM 7 dengan PostgreSQL melalui `@prisma/adapter-pg`.
+- Modul contoh `posts`, endpoint health check, dan pagination.
 
-## Prasyarat
+## Persyaratan
 
-- Node.js yang mendukung versi dependency project.
-- npm.
-- PostgreSQL yang bisa diakses aplikasi.
+- Node.js dan npm.
+- PostgreSQL.
+- Variabel lingkungan yang diisi sesuai kebutuhan aplikasi.
 
-## Menjalankan project
+## Menjalankan aplikasi
 
 1. Pasang dependency:
 
@@ -28,45 +28,57 @@ Boilerplate API berbasis NestJS untuk memulai aplikasi dengan autentikasi JWT, r
    npm install
    ```
 
-2. Buat file `.env` berdasarkan `.env.example`, kemudian isi konfigurasi. Contoh:
+2. Salin `.env.example` menjadi `.env`, lalu isi konfigurasi:
 
    ```dotenv
-   DATABASE_URL="postgresql://postgres:password@localhost:5432/jwt_nestjs?schema=public"
-   APP_URL="http://localhost:3000"
-   APP_ENV="development"
    PORT=3000
-   JWT_ACCESS_SECRET="ganti-dengan-secret-random-yang-panjang"
-   JWT_REFRESH_SECRET="gunakan-secret-berbeda-dan-random"
+   APP_ENV=development
+   APP_URL=http://localhost:3000
+   DATABASE_URL="postgresql://postgres:password@localhost:5432/jwt_nestjs?schema=public"
+   JWT_ACCESS_SECRET="ganti-dengan-secret-random-yang-kuat"
+   JWT_REFRESH_SECRET="gunakan-secret-berbeda-dan-kuat"
+   JWT_EXPIRES_IN="15m"
+   SESSION_SAME_SITE=lax
    ```
 
-   `DATABASE_URL` harus menunjuk ke database PostgreSQL yang sudah tersedia. Buat secret JWT yang kuat dan berbeda untuk tiap environment. Jangan commit `.env` atau secret ke repository.
+   Pastikan PostgreSQL dan database pada `DATABASE_URL` tersedia. Gunakan secret berbeda untuk access dan refresh token. Jangan commit file `.env`.
 
-3. Buat/generasikan Prisma Client dan terapkan migration:
+3. Generate Prisma Client dan terapkan migration yang ada:
 
    ```bash
-   npx prisma generate
-   npx prisma migrate dev
+   npx prisma generate --config prisma7.config.ts
+   npx prisma migrate deploy --config prisma7.config.ts
    ```
 
-4. Jalankan server dalam mode development:
+   Untuk membuat migration saat mengubah schema di lingkungan development, gunakan:
+
+   ```bash
+   npx prisma migrate dev --config prisma7.config.ts
+   ```
+
+4. Jalankan mode development:
 
    ```bash
    npm run start:dev
    ```
 
-API berjalan di `http://localhost:3000` dengan global prefix `/api`.
+Server secara default berjalan di `http://localhost:3000`. Port dapat diubah melalui `PORT`.
 
-## Endpoint autentikasi
+## Endpoint
+
+Semua path di bawah menggunakan prefix `/api`. Guard autentikasi berlaku secara global; route yang memerlukan login memakai header `Authorization: Bearer <accessToken>`.
+
+### Autentikasi
 
 | Method | Endpoint | Akses | Keterangan |
 | --- | --- | --- | --- |
-| `POST` | `/api/auth/register` | Guest | Membuat akun baru |
-| `POST` | `/api/auth/login` | Guest | Login, menerima access token dan cookie refresh token |
-| `POST` | `/api/auth/refresh` | Public | Memperbarui access token dari cookie refresh token |
+| `POST` | `/api/auth/register` | Guest | Membuat akun |
+| `POST` | `/api/auth/login` | Guest | Login; mengembalikan access token dan cookie refresh token |
+| `POST` | `/api/auth/refresh` | Public | Mengeluarkan access token baru dari cookie refresh token |
 | `POST` | `/api/auth/logout` | Login | Mencabut session dan access token |
-| `GET` | `/api/auth/me` | Login | Mengambil profil user dari access token |
+| `GET` | `/api/auth/me` | Login | Mengembalikan user dari access token |
 
-### Registrasi
+Request register:
 
 ```http
 POST /api/auth/register
@@ -79,7 +91,7 @@ Content-Type: application/json
 }
 ```
 
-### Login
+Request login:
 
 ```http
 POST /api/auth/login
@@ -91,125 +103,74 @@ Content-Type: application/json
 }
 ```
 
-Respons berisi `data.accessToken` dan cookie `refresh_token`. Simpan access token di sisi client sesuai model keamanan aplikasi, lalu kirim sebagai Bearer token untuk endpoint terproteksi. Browser perlu mengizinkan cookie lintas origin jika frontend dan API memakai origin berbeda.
+Respons login memuat `data.accessToken`; refresh token disetel sebagai cookie `refresh_token`. Sertakan cookie pada request refresh dan logout. Untuk browser, gunakan `credentials: 'include'`. Cookie berlaku pada path `/api/auth`, memakai `httpOnly`, dan `secure` aktif ketika `APP_ENV=production`. Nilai `SESSION_SAME_SITE` dapat diatur ke `lax`, `strict`, atau `none` (default `lax`).
 
-Contoh request terproteksi:
+CORS di `src/main.ts` saat ini mengizinkan origin `http://localhost:3000` dan credentials. Sesuaikan origin tersebut dengan alamat frontend.
 
-```http
-GET /api/auth/me
-Authorization: Bearer <accessToken>
+### Posts
+
+| Method | Endpoint | Akses | Keterangan |
+| --- | --- | --- | --- |
+| `GET` | `/api/posts` | Login | Mengambil daftar post |
+| `GET` | `/api/posts/pagination` | Login | Mengambil daftar post dengan pagination |
+| `GET` | `/api/posts/:id` | Login | Mengambil post berdasarkan ID |
+| `POST` | `/api/posts` | Login | Membuat post untuk user aktif |
+| `PUT` | `/api/posts/:id` | Login | Memperbarui post |
+| `DELETE` | `/api/posts/:id` | Login | Menghapus post |
+
+Payload untuk membuat atau memperbarui post:
+
+```json
+{
+  "title": "Judul post",
+  "content": "Isi post"
+}
 ```
 
-### Memperbarui access token
+Endpoint pagination menerima query `page`, `limit`, `search`, `sortBy`, dan `sortOrder`. Nilai bawaan adalah page 1, limit 10, dan urutan `desc`; limit maksimum 100. Pencarian mencocokkan title dan content. Pengurutan yang didukung adalah `title` atau `content`, dengan post terbaru sebagai urutan lanjutan.
 
-Kirim request dengan cookie `refresh_token`. Untuk browser, gunakan `credentials: 'include'` (atau opsi credentials ekuivalen pada HTTP client) agar cookie ikut dikirim:
+### Health check
 
-```http
-POST /api/auth/refresh
-Cookie: refresh_token=<refreshToken>
-```
+`GET /api/health` bersifat public dan memeriksa koneksi database. Respons menyertakan status API dan database.
 
-Jika menggunakan frontend browser dari origin lain, sesuaikan `origin` CORS di `src/main.ts` dengan alamat frontend. `credentials: true` sudah diaktifkan. Pengaturan cookie `secure` aktif ketika `APP_ENV=production`.
-
-### Logout
-
-```http
-POST /api/auth/logout
-Authorization: Bearer <accessToken>
-Cookie: refresh_token=<refreshToken>
-```
-
-## Contoh endpoint resource
-
-Modul `posts` menunjukkan pola resource yang berada di balik global guard:
-
-| Method | Endpoint | Keterangan |
-| --- | --- | --- |
-| `GET` | `/api/posts` | Daftar post |
-| `GET` | `/api/posts/:id` | Detail post |
-| `POST` | `/api/posts` | Membuat post atas nama user login |
-| `PUT` | `/api/posts/:id` | Memperbarui post |
-| `DELETE` | `/api/posts/:id` | Menghapus post |
-
-Semua endpoint di atas memerlukan Bearer access token karena `JwtAuthGuard` didaftarkan sebagai `APP_GUARD` pada `AppModule`.
-
-## Cara kerja autentikasi
-
-1. Registrasi memvalidasi input dengan Zod dan menyimpan password yang di-hash menggunakan bcrypt.
-2. Login membandingkan password, lalu membuat access token dan refresh token dengan ID unik (`jti`). Refresh token mentah diberikan sebagai cookie HTTP-only; hash token dan metadata expiry disimpan di tabel `sessions`.
-3. Guard memverifikasi access token, mengecek blacklist, mengambil user, lalu mengisi `request.user` dan `request.jwtPayload`.
-4. Refresh memverifikasi token, hash, session, serta expiry sebelum mengeluarkan access token baru.
-5. Logout mencabut session refresh token dan memasukkan `jti` access token ke cache blacklist sampai token kedaluwarsa.
-
-## Struktur penting
+## Struktur project
 
 ```text
 src/
-├── auth/       # Controller, service, DTO schema, guard, dan decorator auth
-├── cache/      # Konfigurasi cache untuk blacklist access token
-├── common/     # Token service, decorator CurrentUser, pipe Zod, tipe dan utilitas
-├── jwt/        # Provider token access, refresh, dan blacklist
-├── post/       # Contoh modul resource terlindungi
+├── auth/       # Register, login, refresh, logout, guard, decorator, schema
+├── cache/      # Registrasi cache global untuk blacklist token
+├── common/     # Config, decorator, DTO, pipe, service token, tipe dan utilitas
+├── health/     # Health check API dan database
+├── jwt/        # Module JWT
+├── post/       # Resource contoh posts
 ├── prisma/     # PrismaService dan PrismaModule
-├── session/    # Penyimpanan dan pencabutan session refresh token
-└── user/       # Pembuatan user
+├── session/    # Pembuatan dan pencabutan session
+└── user/       # Service dan module user
 
 prisma/
-├── schema.prisma
-└── migrations/
+├── migrations/ # Riwayat migration database
+└── schema.prisma
 ```
 
-## Membuat ulang boilerplate dari project NestJS baru
+Prisma Client dihasilkan ke `src/generated/prisma` dan folder tersebut diabaikan Git. Jalankan `npx prisma generate --config prisma7.config.ts` setelah checkout atau perubahan schema.
 
-Bagian ini menjelaskan urutan menyusun fondasi yang digunakan repository ini.
+Model database yang didefinisikan saat ini adalah `User`, `Session`, dan `Post`.
 
-1. Buat aplikasi NestJS dan pasang dependency yang diperlukan:
+## Perintah
 
-   ```bash
-   nest new nama-aplikasi
-   cd nama-aplikasi
-   npm install @nestjs/config @nestjs/jwt @nestjs/passport passport passport-jwt bcrypt cookie-parser zod @nestjs/cache-manager cache-manager
-   npm install @prisma/client @prisma/adapter-pg pg
-   npm install -D prisma dotenv @types/bcrypt @types/cookie-parser @types/pg
-   ```
+| Perintah | Kegunaan |
+| --- | --- |
+| `npm run start:dev` | Menjalankan server dengan watch mode |
+| `npm run build` | Build aplikasi |
+| `npm run start:prod` | Menjalankan hasil build |
+| `npm run lint` | Lint source dan test |
+| `npm test` | Menjalankan unit test |
+| `npm run test:e2e` | Menjalankan end-to-end test |
+| `npx prisma studio --config prisma7.config.ts` | Membuka Prisma Studio |
 
-2. Inisialisasi Prisma 7 dengan PostgreSQL dan output client di source:
+## Catatan
 
-   ```bash
-   npx prisma init --datasource-provider postgresql --output ../src/generated/prisma
-   ```
+Cache blacklist saat ini menggunakan cache memory bawaan. Entri blacklist dapat hilang saat aplikasi restart dan tidak dibagikan antar beberapa instance. Untuk deployment multi-instance atau pencabutan token yang tetap berlaku setelah restart, gunakan cache bersama seperti Redis.
 
-   Konfigurasikan URL database di `prisma.config.ts` (di repository ini bernama `prisma7.config.ts`) dengan `dotenv/config`, `defineConfig`, dan `process.env.DATABASE_URL`. Tambahkan model `User`, `Session`, dan model domain aplikasi ke `prisma/schema.prisma`.
+Sebelum deployment, sesuaikan CORS dan konfigurasi cookie untuk domain frontend/API. Repository ini menyediakan fondasi dan contoh resource; evaluasi kebijakan keamanan dan konfigurasi deployment sesuai kebutuhan aplikasi.
 
-3. Implementasikan `PrismaService` dengan `PrismaPg` adapter dan daftarkan melalui `PrismaModule`. Jalankan `npx prisma generate` lalu `npx prisma migrate dev` untuk membuat client dan tabel.
-
-4. Pisahkan fitur ke modul: `auth`, `user`, `session`, `jwt`, dan `cache`. Buat skema input Zod, `ZodValidationPipe`, utilitas hash token, dan tipe payload JWT.
-
-5. Buat service access/refresh token dengan secret dari `ConfigService`, waktu kedaluwarsa, `jti`, issuer, serta klaim tipe token. Simpan hash refresh token pada session; jangan menyimpan token mentah di database.
-
-6. Buat `JwtAuthGuard`, metadata decorator `@Public()` dan `@GuestOnly()`, lalu daftarkan guard global melalui provider `APP_GUARD`. Tambahkan decorator `@CurrentUser()` untuk mengakses user yang sudah diverifikasi.
-
-7. Tambahkan cookie parser, prefix API, dan CORS yang mengizinkan credentials di `main.ts`. Implementasikan endpoint register, login, refresh, logout, dan profil.
-
-8. Buat `.env.example` yang hanya berisi nama variable tanpa secret, dokumentasikan endpoint, lalu sesuaikan origin frontend dan kebijakan cookie dengan deployment.
-
-Untuk modul dan nama file konkret, gunakan direktori `src/` repository ini sebagai contoh implementasi.
-
-## Perintah yang tersedia
-
-```bash
-npm run start:dev   # Jalankan dengan watch mode
-npm run build       # Build aplikasi
-npm run start:prod  # Jalankan hasil build
-npm run lint        # Lint source dan test
-npm test            # Unit test
-npm run test:e2e    # End-to-end test
-npx prisma studio   # Buka Prisma Studio
-```
-
-## Catatan konfigurasi
-
-- Cache blacklist menggunakan cache-manager dalam konfigurasi default aplikasi. Cache memory akan hilang saat proses restart; untuk beberapa instance atau kebutuhan pencabutan token lintas restart, ganti dengan cache bersama seperti Redis.
-- Sesuaikan origin CORS di `src/main.ts` untuk alamat frontend yang digunakan.
-- `src/user/user.controller.ts` saat ini belum memiliki endpoint, sedangkan autentikasi dan profil disediakan oleh `AuthController`.
-- Tinjau kebijakan penyimpanan access token, HTTPS, cookie `SameSite`, CORS, rate limiting, serta validasi input tambahan sebelum memakai boilerplate di production.
