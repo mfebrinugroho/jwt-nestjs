@@ -7,6 +7,7 @@ import {
   ParseIntPipe,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import { PostService } from './post.service';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
@@ -14,6 +15,7 @@ import { postSchema } from './dto/post.schema';
 import type { PostDto } from './dto/post.schema';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import type { User } from '../common/types/user.type';
+import { type PaginationDto } from '../common/dto/pagination.dto';
 
 @Controller('posts')
 export class PostController {
@@ -21,12 +23,17 @@ export class PostController {
 
   @Get()
   findAll() {
-    return this.postService.getAllPosts();
+    return this.postService.findAll();
   }
 
-  @Get('/:id')
+  @Get('pagination')
+  findAllPagination(@Query() query: PaginationDto) {
+    return this.postService.findAllPagination(query);
+  }
+
+  @Get(':id')
   findById(@Param('id', ParseIntPipe) id: number) {
-    return this.postService.getPostById(id);
+    return this.postService.findById(id);
   }
 
   @Post()
@@ -38,7 +45,7 @@ export class PostController {
     return this.postService.createPost(body, user.id);
   }
 
-  @Put('/:id')
+  @Put(':id')
   updatePost(
     @Param('id', ParseIntPipe) id: number,
     @Body(new ZodValidationPipe(postSchema))
@@ -48,7 +55,7 @@ export class PostController {
     return this.postService.updatePost(body, id, user.id);
   }
 
-  @Delete('/:id')
+  @Delete(':id')
   deletePost(@Param('id', ParseIntPipe) id: number) {
     return this.postService.deletePost(id);
   }

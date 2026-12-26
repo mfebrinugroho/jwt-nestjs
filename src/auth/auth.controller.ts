@@ -8,6 +8,10 @@ import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import type { Response, Request } from 'express';
 import { Public } from './decorators/public.decorator';
 import { GuestOnly } from './decorators/guest-only.decorator';
+import {
+  refreshCookieMaxAge,
+  refreshCookieOptions,
+} from '../common/config/cookie.config';
 
 @Controller('auth')
 export class AuthController {
@@ -39,11 +43,8 @@ export class AuthController {
     const token = await this.authService.login(body);
 
     res.cookie('refresh_token', token.refreshToken, {
-      httpOnly: true,
-      secure: process.env.APP_ENV === 'production',
-      sameSite: 'lax',
-      path: '/api/auth',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      ...refreshCookieOptions,
+      maxAge: refreshCookieMaxAge,
     });
 
     res.set({
@@ -110,12 +111,7 @@ export class AuthController {
 
     await this.authService.logout(refreshToken, accessToken);
 
-    res.clearCookie('refresh_token', {
-      httpOnly: true,
-      secure: process.env.APP_ENV === 'production',
-      sameSite: 'lax',
-      path: '/api/auth',
-    });
+    res.clearCookie('refresh_token', refreshCookieOptions);
 
     res.set({
       'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
